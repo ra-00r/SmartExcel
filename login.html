@@ -1,0 +1,23 @@
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SmartExcel</title><link rel="stylesheet" href="css/style.css"></head>
+<body class="authpage"><form id="f" class="card auth"><h2>SmartExcel</h2><h3 id="ti"></h3><input id="fn" placeholder="الاسم الكامل"><input name="email" type="email" placeholder="البريد الإلكتروني" required><input name="password" type="password" placeholder="كلمة المرور" required><button id="bt"></button><p id="msg" class="err"></p><a id="sw" href="#"></a></form>
+<script type="module">
+// Login + register in one page. Register mode = login.html#register
+import { sb } from './js/lib.js';
+const E = { 'Invalid login credentials': 'البريد أو كلمة المرور غير صحيحة', 'User already registered': 'هذا البريد مسجل مسبقاً', 'Email not confirmed': 'يرجى تأكيد بريدك الإلكتروني أولاً' };
+const f = document.getElementById('f'), msg = document.getElementById('msg'), reg = location.hash === '#register';
+addEventListener('hashchange', () => location.reload());
+document.getElementById('ti').textContent = document.getElementById('bt').textContent = reg ? 'حساب جديد' : 'تسجيل الدخول';
+document.getElementById('fn').hidden = !reg; document.getElementById('fn').required = reg;
+const sw = document.getElementById('sw'); sw.textContent = reg ? 'لدي حساب' : 'حساب جديد'; sw.href = reg ? '#' : '#register';
+if ((await sb.auth.getSession()).data.session) location.href = 'app.html#dashboard';
+f.onsubmit = async e => {
+  e.preventDefault(); msg.textContent = '...';
+  const email = f.email.value.trim(), password = f.password.value, name = f.fn.value.trim();
+  if (password.length < 6) { msg.textContent = 'كلمة المرور 6 أحرف على الأقل'; return; }
+  const r = reg ? await sb.auth.signUp({ email, password, options: { data: { full_name: name } } }) : await sb.auth.signInWithPassword({ email, password });
+  if (r.error) { msg.textContent = E[r.error.message] || 'حدث خطأ: ' + r.error.message; return; }
+  if (reg && r.data.session) await sb.from('se_profiles').upsert({ id: r.data.user.id, full_name: name });
+  if (reg && !r.data.session) { msg.textContent = 'تم التسجيل. أكّد بريدك ثم سجّل الدخول.'; return; }
+  location.href = 'app.html#dashboard';
+};
+</script></body></html>

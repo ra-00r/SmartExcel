@@ -1,0 +1,17 @@
+:root{--bg:#F7F3EF;--card:#fff;--tx:#26344A;--ac:#C6A16B;--nv:#17243A;--bd:#EAE1D8}
+[data-theme=dark]{--bg:#101A2B;--card:#17243A;--tx:#F7F3EF;--bd:#26344A}
+*{box-sizing:border-box}body{margin:0;font-family:Tahoma,'Segoe UI',sans-serif;background:var(--bg);color:var(--tx);transition:.2s}
+.side{position:fixed;top:0;right:0;bottom:0;width:230px;background:var(--nv);padding:16px;overflow:auto}.side h2{color:var(--ac)}
+.side a{display:block;color:#F7F3EF;padding:10px;border-radius:10px;text-decoration:none;margin:2px 0}.side a.on,.side a:hover{background:rgba(198,161,107,.25)}
+main{margin-right:230px;padding:20px}header{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;font-size:1.3em}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:14px;margin:10px 0;box-shadow:0 2px 8px rgba(0,0,0,.06)}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}.cards b{display:block;font-size:1.8em;color:var(--ac)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px}
+button,.btn{background:var(--ac);color:#101A2B;border:0;border-radius:8px;padding:8px 14px;cursor:pointer;text-decoration:none;display:inline-block;font:inherit}
+input,select,textarea{background:var(--card);color:var(--tx);border:1px solid var(--bd);border-radius:8px;padding:8px;font:inherit}textarea{width:100%;min-height:80px;margin:6px 0}
+.tw{overflow:auto}table{width:100%;border-collapse:collapse;background:var(--card)}th,td{padding:8px;border-bottom:1px solid var(--bd);text-align:right}th{background:var(--nv);color:#F7F3EF}th a{cursor:pointer}
+.drop{border:2px dashed var(--ac);border-radius:14px;padding:30px;text-align:center}.err{color:#b3392f}.pin{border-color:var(--ac)}.tag{background:var(--bd);border-radius:6px;padding:2px 8px;font-size:.8em}
+.toast{position:fixed;bottom:20px;left:20px;padding:12px 18px;border-radius:10px;color:#fff;z-index:9}.toast.ok{background:#2e7d52}.toast.err{background:#b3392f}
+.priv{font-size:.8em;opacity:.7;margin-top:30px}.authpage{display:grid;place-items:center;min-height:100vh}.auth{width:min(360px,92vw)}.auth input,.auth button{display:block;width:100%;margin:8px 0}
+@media print{.side,header button,input,select,button{display:none}main{margin:0}}
+@media(max-width:800px){.side{position:static;width:auto;display:flex;flex-wrap:wrap;gap:4px}.side h2{width:100%;margin:0}main{margin-right:0;padding:12px}}
