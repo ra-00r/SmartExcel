@@ -1,8 +1,9 @@
 <!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SmartExcel</title><link rel="stylesheet" href="css/style.css"></head>
-<body class="authpage"><form id="f" class="card auth"><h2>SmartExcel</h2><h3 id="ti"></h3><input id="fn" placeholder="الاسم الكامل"><input name="email" type="email" placeholder="البريد الإلكتروني" required><input name="password" type="password" placeholder="كلمة المرور" required><button id="bt"></button><p id="msg" class="err"></p><a id="sw" href="#"></a></form>
+<body class="authpage"><form id="f" class="card auth"><h2>SmartExcel</h2><h3 id="ti">تسجيل الدخول</h3><input id="fn" hidden placeholder="الاسم الكامل"><input name="email" type="email" placeholder="البريد الإلكتروني" required><input name="password" type="password" placeholder="كلمة المرور" required><button id="bt">تسجيل الدخول</button><p id="msg" class="err"></p><a id="sw" href="#register">حساب جديد</a></form>
 <script type="module">
 // Login + register in one page. Register mode = login.html#register
-import { sb } from './js/lib.js';
+let sb;
+try { ({ sb } = await import('./js/lib.js')); } catch (e) { document.getElementById('msg').textContent = 'تعذر التحميل: ' + e.message + ' — راجع js/config.js'; throw e; }
 const E = { 'Invalid login credentials': 'البريد أو كلمة المرور غير صحيحة', 'User already registered': 'هذا البريد مسجل مسبقاً', 'Email not confirmed': 'يرجى تأكيد بريدك الإلكتروني أولاً' };
 const f = document.getElementById('f'), msg = document.getElementById('msg'), reg = location.hash === '#register';
 addEventListener('hashchange', () => location.reload());

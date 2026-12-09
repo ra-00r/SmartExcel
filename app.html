@@ -2,7 +2,7 @@
 <link rel="stylesheet" href="css/style.css">
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script><script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script></head>
 <body><script type="module">
-import { pages } from './js/pages.js';
 addEventListener('hashchange', () => location.reload());
-await (pages[location.hash.slice(1) || 'dashboard'] || pages.dashboard)();
+try { const { pages } = await import('./js/pages.js'); await (pages[location.hash.slice(1) || 'dashboard'] || pages.dashboard)(); }
+catch (e) { if (e.message !== 'no session') document.body.innerHTML = '<p style="padding:20px;color:#b3392f">خطأ: ' + e.message + ' — راجع js/config.js</p>'; }
 </script></body></html>
