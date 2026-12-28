@@ -7,32 +7,39 @@ import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from './config.js';
 export const sb = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
 
 // ===== app =====
-// Shared helpers: page shell (sidebar/topbar/theme), auth guard, toast, session data store, table builder.
 export const $ = (s, r = document) => r.querySelector(s);
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export function toast(m, ok = true) { const t = document.createElement('div'); t.className = 'toast ' + (ok ? 'ok' : 'err'); t.textContent = m; document.body.append(t); setTimeout(() => t.remove(), 3500); }
-// Customer rows live only in sessionStorage (this browser tab). Never sent to Supabase.
 export const store = { get: () => JSON.parse(sessionStorage.getItem('se') || 'null'), set: v => sessionStorage.setItem('se', JSON.stringify(v)), clear: () => sessionStorage.removeItem('se') };
 export const tbl = (heads, rows) => `<div class=tw><table><thead><tr>${heads.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('') || `<tr><td colspan=${heads.length}>لا توجد بيانات</td></tr>`}</tbody></table></div>`;
-const NAV = [['dashboard', 'الرئيسية'], ['excel-processing', 'معالجة Excel'], ['data-management', 'إدارة البيانات'], ['shipping-companies', 'شركات الشحن'], ['export-center', 'مركز التصدير'], ['history', 'سجل العمليات'], ['reports', 'التقارير'], ['notes', 'الملاحظات والتذكيرات'], ['tools', 'الأدوات الإضافية'], ['settings', 'الإعدادات']];
+export const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10); // local date, not UTC
+export const zoom = src => { const o = document.createElement('div'); o.className = 'zoom'; o.innerHTML = `<img src="${src}">`; o.onclick = () => o.remove(); document.body.append(o); };
+// Resizes an image keeping its proportions (no crop). PNG stays PNG (keeps transparency).
+export function compressImage(blob, max = 700) { return new Promise((res, rej) => { const u = URL.createObjectURL(blob), i = new Image(); i.onload = () => { const k = Math.min(1, max / Math.max(i.width, i.height)), c = document.createElement('canvas'); c.width = Math.round(i.width * k); c.height = Math.round(i.height * k); c.getContext('2d').drawImage(i, 0, 0, c.width, c.height); URL.revokeObjectURL(u); res(blob.type === 'image/png' ? c.toDataURL('image/png') : c.toDataURL('image/jpeg', .9)); }; i.onerror = () => rej(new Error('صورة غير صالحة')); i.src = u; }); }
+const NAV = [['dashboard', 'الرئيسية', 'home'], ['excel-processing', 'معالجة Excel', 'file-spreadsheet'], ['inventory', 'جرد المخزون', 'clipboard-list'], ['products', 'إدارة المنتجات', 'package'], ['notes', 'الملاحظات والتذكيرات', 'bell'], ['reports', 'التقارير', 'bar-chart-3'], ['settings', 'الإعدادات', 'settings']];
 export async function boot(page, title, body) {
   const { data: { session } } = await sb.auth.getSession();
   if (!session) { location.href = 'login.html'; throw new Error('no session'); }
   document.documentElement.dataset.theme = localStorage.getItem('theme') || 'light';
-  document.body.innerHTML = `<aside class=side><h2>SmartExcel</h2>${NAV.map(([id, t]) => `<a href="#${id}" class="${id === page ? 'on' : ''}">${t}</a>`).join('')}</aside>
-  <main><header><b>${title}</b><span><button id=th>◐ الوضع</button> <button id=lo>خروج</button></span></header><section>${body}</section>
-  <p class=priv>🔒 خصوصيتك: تتم معالجة ملفات Excel داخل المتصفح فقط. لا يتم رفع أسماء العملاء أو أرقام الطلبات أو الملفات. يُحفظ فقط سجل المعالجة والملاحظات والتفضيلات.</p></main>`;
-  $('#th').onclick = () => { const t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; document.documentElement.dataset.theme = t; localStorage.setItem('theme', t); };
-  $('#lo').onclick = async () => { await sb.auth.signOut(); store.clear(); location.href = 'login.html'; };
+  let logo = sessionStorage.getItem('logo');
+  if (logo === null) { logo = (await sb.from('se_user_preferences').select('logo_data').maybeSingle()).data?.logo_data || ''; sessionStorage.setItem('logo', logo); }
+  document.body.innerHTML = `<aside class=side><div class=brand>${logo ? `<img src="${logo}">` : ''}<b>JANA BEAUTY</b></div>${NAV.map(([id, t, ic]) => `<a href="#${id}" class="${id === page ? 'on' : ''}"><i data-lucide="${ic}"></i>${t}</a>`).join('')}<button id=lo class=out><i data-lucide="log-out"></i>خروج</button></aside><main><header><h1>${title}</h1></header><section>${body}</section></main>`;
+  $('#lo').onclick = async () => { await sb.auth.signOut(); store.clear(); sessionStorage.removeItem('logo'); location.href = 'login.html'; };
+  if (!window._zl) { window._zl = 1; document.addEventListener('click', e => { const z = e.target.closest('[data-z]'); if (z) zoom(z.src); }); }
+  window.lucide && lucide.createIcons();
   return session.user;
 }
 
 // ===== column-detector =====
-// Finds the 3 required columns in the header row (exact Arabic name first, then partial match).
-export const REQUIRED = { name: 'اسم العميل', order: 'رقم الطلب', company: 'شركة الشحن' };
+export const REQUIRED = { name: 'اسم العميل', order: 'رقم الطلب' };
+const ALIAS = { name: ['اسم العميل', 'اسم المستلم', 'العميل', 'الاسم', 'customer name', 'customer', 'name'], order: ['رقم الطلب', 'رقم الأوردر', 'رقم الاوردر', 'order number', 'order id', 'order no', 'order', '#'] };
 export function detect(headers) {
-  const h = headers.map(x => String(x).trim()), out = {};
-  for (const [k, n] of Object.entries(REQUIRED)) { let i = h.indexOf(n); if (i < 0) i = h.findIndex(x => x.includes(n)); out[k] = i; }
+  const h = headers.map(x => String(x).trim().toLowerCase()), out = {};
+  for (const k in ALIAS) {
+    let i = -1; for (const a of ALIAS[k]) { i = h.indexOf(a.toLowerCase()); if (i >= 0) break; }
+    if (i < 0) for (const a of ALIAS[k]) { if (a.length < 3) continue; i = h.findIndex(x => x.includes(a.toLowerCase())); if (i >= 0) break; }
+    out[k] = i;
+  }
   return out;
 }
 
@@ -40,7 +47,7 @@ export function detect(headers) {
 // Marks each row: dup (repeated order number) and miss (any of the 3 fields empty). Nothing is dropped.
 export function validate(rows) {
   const seen = {}; rows.forEach(r => { if (r.order) seen[r.order] = (seen[r.order] || 0) + 1; });
-  rows.forEach(r => { r.dup = !!r.order && seen[r.order] > 1; r.miss = !r.name || !r.order || !r.company; });
+  rows.forEach(r => { r.dup = !!r.order && seen[r.order] > 1; r.miss = !r.name || !r.order; });
   return rows;
 }
 export const summary = rows => ({ total: rows.length, valid: rows.filter(r => !r.dup && !r.miss).length, dup: rows.filter(r => r.dup).length, miss: rows.filter(r => r.miss).length, companies: new Set(rows.map(r => r.company).filter(Boolean)).size });
@@ -60,20 +67,21 @@ export function extract(aoa, map) {
   const rows = [];
   for (const r of aoa.slice(1)) {
     if (r.every(c => String(c).trim() === '')) continue; // ignore empty rows
-    rows.push({ name: String(r[map.name] ?? '').trim(), order: String(r[map.order] ?? '').trim(), company: String(r[map.company] ?? '').trim() });
+    rows.push({ name: String(r[map.name] ?? '').trim(), order: String(r[map.order] ?? '').trim(), company: '' });
   }
   return validate(rows);
 }
 
 // ===== export =====
-// Builds new files with exactly 3 columns and downloads them straight to the device.
-const H = r => ({ 'اسم العميل': r.name, 'رقم الطلب': r.order, 'شركة الشحن': r.company });
+// Output columns (required order): التسلسل | اسم العميل | رقم الطلب. Order numbers stay text (keeps leading zeros).
+const H = (r, i) => ({ 'التسلسل': i + 1, 'اسم العميل': r.name, 'رقم الطلب': r.order });
 const safe = n => (n || 'export').replace(/[\\/:*?"<>|]/g, '_');
 export function exportXlsx(rows, name) {
-  const ws = XLSX.utils.json_to_sheet(rows.map(H)); const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'SmartExcel'); XLSX.writeFile(wb, safe(name) + '.xlsx');
+  const ws = XLSX.utils.json_to_sheet(rows.map(H)); ws['!cols'] = [{ wch: 10 }, { wch: 36 }, { wch: 22 }];
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'JANA BEAUTY'); wb.Workbook = { Views: [{ RTL: true }] }; XLSX.writeFile(wb, safe(name) + '.xlsx');
 }
-export function exportCsv(rows, name, extra) {
-  const csv = '\ufeff' + XLSX.utils.sheet_to_csv(XLSX.utils.json_to_sheet(extra ? rows : rows.map(H)));
+export function exportCsv(rows, name) {
+  const csv = '\ufeff' + XLSX.utils.sheet_to_csv(XLSX.utils.json_to_sheet(rows.map(H)));
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })); a.download = safe(name) + '.csv'; a.click();
 }
 
@@ -101,3 +109,22 @@ export const delNote = id => sb.from('se_notes').delete().eq('id', id);
 // ===== reports =====
 // Groups history rows by day / month.
 export const by = (h, len) => { const g = {}; h.forEach(r => { const k = r.created_at.slice(0, len); g[k] = (g[k] || 0) + 1; }); return g; };
+
+// ===== consumption =====
+// consumption = start qty + incoming (in + returns + signed adjustments) - end qty, between the first and last APPROVED counts inside [start,end].
+export function calcConsumption(products, counts, items, moves, start, end) {
+  const ap = counts.filter(c => c.status === 'approved' && c.count_date >= start && c.count_date <= end).sort((a, b) => a.count_date.localeCompare(b.count_date));
+  const c0 = ap[0], c1 = ap[ap.length - 1], out = { from: c0?.count_date, to: c1?.count_date, days: 0, rows: [], ok: false };
+  if (!c0 || !c1 || c0.id === c1.id) return out;
+  out.days = Math.round((new Date(c1.count_date) - new Date(c0.count_date)) / 864e5); out.ok = true;
+  const Q = new Map(items.map(i => [i.count_id + '|' + i.product_id, i.quantity]));
+  const q = (c, p) => { const v = Q.get(c.id + '|' + p.id); return v == null ? null : Number(v); };
+  out.rows = products.map(p => {
+    const s = q(c0, p), e = q(c1, p); if (!p.active && s == null && e == null) return null;
+    const inc = moves.filter(m => m.product_id === p.id && m.movement_date > c0.count_date && m.movement_date <= c1.count_date).reduce((a, m) => a + Number(m.quantity), 0);
+    const r = { p, s, e, inc, cons: null, avg: null, status: 'ok' };
+    if (s == null || e == null) r.status = 'incomplete'; else { r.cons = s + inc - e; if (r.cons < 0) { r.status = 'check'; r.cons = null; } else r.avg = r.cons / out.days; }
+    return r;
+  }).filter(Boolean);
+  return out;
+}
