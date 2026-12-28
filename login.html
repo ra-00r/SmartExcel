@@ -1,12 +1,21 @@
-<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SmartExcel</title><link rel="stylesheet" href="css/style.css"></head>
-<body class="authpage"><form id="f" class="card auth"><h2>SmartExcel</h2><h3 id="ti">تسجيل الدخول</h3><input id="fn" hidden placeholder="الاسم الكامل"><input name="email" type="email" placeholder="البريد الإلكتروني" required><input name="password" type="password" placeholder="كلمة المرور" required><button id="bt">تسجيل الدخول</button><p id="msg" class="err"></p><a id="sw" href="#register">حساب جديد</a></form>
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>JANA BEAUTY</title><link rel="stylesheet" href="css/style.css"></head>
+<body class="authpage"><form id="f" class="card auth"><h2>JANA BEAUTY</h2><h3 id="ti">تسجيل الدخول</h3><input id="fn" hidden placeholder="الاسم الكامل"><input name="email" type="email" placeholder="البريد الإلكتروني" required><input name="password" type="password" placeholder="كلمة المرور" required><button id="bt">تسجيل الدخول</button><p id="msg" class="err"></p><a id="sw" href="#register">حساب جديد</a></form>
+<script>
+document.getElementById('f').addEventListener('submit', e => e.preventDefault());
+addEventListener('hashchange', () => location.reload());
+</script>
 <script type="module">
 // Login + register in one page. Register mode = login.html#register
 let sb;
-try { ({ sb } = await import('./js/lib.js')); } catch (e) { document.getElementById('msg').textContent = 'تعذر التحميل: ' + e.message + ' — راجع js/config.js'; throw e; }
+try { ({ sb } = await import('./js/lib.js')); } catch (e) {
+  const out = [];
+  for (const u of ['js/config.js', 'js/lib.js', 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm']) {
+    try { const r = await fetch(u); out.push(u.split('/').pop() + ': ' + r.status); } catch (x) { out.push(u.split('/').pop() + ': تعذر الوصول'); }
+  }
+  document.getElementById('msg').innerHTML = 'تعذر التحميل<br>' + out.join('<br>') + '<br>' + e.message; throw e;
+}
 const E = { 'Invalid login credentials': 'البريد أو كلمة المرور غير صحيحة', 'User already registered': 'هذا البريد مسجل مسبقاً', 'Email not confirmed': 'يرجى تأكيد بريدك الإلكتروني أولاً' };
 const f = document.getElementById('f'), msg = document.getElementById('msg'), reg = location.hash === '#register';
-addEventListener('hashchange', () => location.reload());
 document.getElementById('ti').textContent = document.getElementById('bt').textContent = reg ? 'حساب جديد' : 'تسجيل الدخول';
 document.getElementById('fn').hidden = !reg; document.getElementById('fn').required = reg;
 const sw = document.getElementById('sw'); sw.textContent = reg ? 'لدي حساب' : 'حساب جديد'; sw.href = reg ? '#' : '#register';
