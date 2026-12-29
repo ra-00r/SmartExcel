@@ -16,7 +16,7 @@ export const today = () => new Date(Date.now() - new Date().getTimezoneOffset() 
 export const zoom = src => { const o = document.createElement('div'); o.className = 'zoom'; o.innerHTML = `<img src="${src}">`; o.onclick = () => o.remove(); document.body.append(o); };
 // Resizes an image keeping its proportions (no crop). PNG stays PNG (keeps transparency).
 export function compressImage(blob, max = 700) { return new Promise((res, rej) => { const u = URL.createObjectURL(blob), i = new Image(); i.onload = () => { const k = Math.min(1, max / Math.max(i.width, i.height)), c = document.createElement('canvas'); c.width = Math.round(i.width * k); c.height = Math.round(i.height * k); c.getContext('2d').drawImage(i, 0, 0, c.width, c.height); URL.revokeObjectURL(u); res(blob.type === 'image/png' ? c.toDataURL('image/png') : c.toDataURL('image/jpeg', .9)); }; i.onerror = () => rej(new Error('صورة غير صالحة')); i.src = u; }); }
-const NAV = [['dashboard', 'الرئيسية', 'home'], ['excel-processing', 'معالجة Excel', 'file-spreadsheet'], ['inventory', 'جرد المخزون', 'clipboard-list'], ['products', 'إدارة المنتجات', 'package'], ['notes', 'الملاحظات والتذكيرات', 'bell'], ['reports', 'التقارير', 'bar-chart-3'], ['settings', 'الإعدادات', 'settings']];
+const NAV = [['dashboard', 'الرئيسية', 'home'], ['excel-processing', 'معالجة Excel', 'file-spreadsheet'], ['inventory', 'جرد المخزون', 'clipboard-list'], ['products', 'إدارة المنتجات', 'package'], ['notes', 'الملاحظات والتذكيرات', 'bell'], ['work', 'تقارير العمل', 'file-text'], ['attendance', 'الحضور والانصراف', 'users'], ['reports', 'التقارير', 'bar-chart-3'], ['settings', 'الإعدادات', 'settings']];
 export async function boot(page, title, body) {
   const { data: { session } } = await sb.auth.getSession();
   if (!session) { location.href = 'login.html'; throw new Error('no session'); }
@@ -76,9 +76,21 @@ export function extract(aoa, map) {
 // Output columns (required order): التسلسل | اسم العميل | رقم الطلب. Order numbers stay text (keeps leading zeros).
 const H = (r, i) => ({ 'التسلسل': i + 1, 'اسم العميل': r.name, 'رقم الطلب': r.order });
 const safe = n => (n || 'export').replace(/[\\/:*?"<>|]/g, '_');
-export function exportXlsx(rows, name) {
-  const ws = XLSX.utils.json_to_sheet(rows.map(H)); ws['!cols'] = [{ wch: 10 }, { wch: 36 }, { wch: 22 }];
-  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'JANA BEAUTY'); wb.Workbook = { Views: [{ RTL: true }] }; XLSX.writeFile(wb, safe(name) + '.xlsx');
+// Sheet direction (right-to-left) is a per-sheet XML attribute that SheetJS cannot write, so we patch the .xlsx zip with JSZip.
+export const rtlXml = x => /<sheetViews>/.test(x) ? x.replace(/<sheetView(\s|\/)/, '<sheetView rightToLeft="1"$1') : x.replace(/(<dimension[^>]*\/>)/, '$1<sheetViews><sheetView rightToLeft="1" workbookViewId="0"/></sheetViews>');
+const loadJSZip = () => new Promise((ok, no) => { if (window.JSZip) return ok(); const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js'; s.onload = ok; s.onerror = no; document.head.append(s); });
+const save = (blob, fn) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = fn; a.click(); };
+const loadExcelJS = () => new Promise((ok, no) => { if (window.ExcelJS) return ok(); const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js'; s.onload = ok; s.onerror = () => no(new Error('تعذر تحميل مكتبة Excel')); document.head.append(s); });
+// ExcelJS gives a real RTL sheet, borders, header color and print centering (SheetJS free cannot style cells).
+export async function exportXlsx(rows, name) {
+  await loadExcelJS();
+  const wb = new ExcelJS.Workbook(), ws = wb.addWorksheet('JANA BEAUTY', { views: [{ rightToLeft: true, state: 'frozen', ySplit: 1 }], pageSetup: { paperSize: 9, orientation: 'portrait', horizontalCentered: true, fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: '1:1', margins: { left: .5, right: .5, top: .75, bottom: .75, header: .3, footer: .3 } } });
+  const w = f => Math.min(60, Math.max(16, ...rows.map(r => String(f(r)).length + 6)));
+  ws.columns = [{ header: 'التسلسل', key: 'a', width: 10 }, { header: 'اسم العميل', key: 'b', width: w(r => r.name) }, { header: 'رقم الطلب', key: 'c', width: w(r => r.order) }];
+  rows.forEach((r, i) => ws.addRow({ a: i + 1, b: r.name, c: String(r.order) })); // order stays text (leading zeros kept)
+  ws.getColumn('c').numFmt = '@'; const bd = { style: 'thin', color: { argb: 'FF3A1D28' } };
+  ws.eachRow((row, n) => { row.height = n === 1 ? 26 : 22; row.eachCell(c => { c.border = { top: bd, left: bd, bottom: bd, right: bd }; c.alignment = { horizontal: 'center', vertical: 'middle', readingOrder: 'rtl' }; c.font = { name: 'Arial', size: 12, bold: n === 1, color: { argb: n === 1 ? 'FFFFFFFF' : 'FF3A1D28' } }; if (n === 1) c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF5B1A2A' } }; }); });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([await wb.xlsx.writeBuffer()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })); a.download = safe(name) + '.xlsx'; a.click();
 }
 export function exportCsv(rows, name) {
   const csv = '\ufeff' + XLSX.utils.sheet_to_csv(XLSX.utils.json_to_sheet(rows.map(H)));
@@ -111,20 +123,20 @@ export const delNote = id => sb.from('se_notes').delete().eq('id', id);
 export const by = (h, len) => { const g = {}; h.forEach(r => { const k = r.created_at.slice(0, len); g[k] = (g[k] || 0) + 1; }); return g; };
 
 // ===== consumption =====
-// consumption = start qty + incoming (in + returns + signed adjustments) - end qty, between the first and last APPROVED counts inside [start,end].
-export function calcConsumption(products, counts, items, moves, start, end) {
-  const ap = counts.filter(c => c.status === 'approved' && c.count_date >= start && c.count_date <= end).sort((a, b) => a.count_date.localeCompare(b.count_date));
-  const c0 = ap[0], c1 = ap[ap.length - 1], out = { from: c0?.count_date, to: c1?.count_date, days: 0, rows: [], ok: false };
-  if (!c0 || !c1 || c0.id === c1.id) return out;
-  out.days = Math.round((new Date(c1.count_date) - new Date(c0.count_date)) / 864e5); out.ok = true;
-  const Q = new Map(items.map(i => [i.count_id + '|' + i.product_id, i.quantity]));
-  const q = (c, p) => { const v = Q.get(c.id + '|' + p.id); return v == null ? null : Number(v); };
+// Daily consumption = previous approved count - current approved count. Stock movements are NOT used.
+const dd = (a, b) => Math.round((new Date(b) - new Date(a)) / 864e5);
+export function calcConsumption(products, counts, items, start, end) {
+  const ap = counts.filter(c => c.status === 'approved').sort((a, b) => a.count_date.localeCompare(b.count_date));
+  const idx = ap.map((c, i) => i).filter(i => i > 0 && ap[i].count_date >= start && ap[i].count_date <= end);
+  const out = { from: null, to: null, days: 0, rows: [], ok: false }; if (!idx.length) return out;
+  const Q = new Map(items.map(i => [i.count_id + '|' + i.product_id, i.quantity])), q = (c, p) => { const v = Q.get(c.id + '|' + p.id); return v == null ? null : Number(v); };
+  const first = ap[idx[0] - 1], last = ap[idx[idx.length - 1]];
+  out.ok = true; out.from = first.count_date; out.to = last.count_date; out.days = dd(out.from, out.to);
   out.rows = products.map(p => {
-    const s = q(c0, p), e = q(c1, p); if (!p.active && s == null && e == null) return null;
-    const inc = moves.filter(m => m.product_id === p.id && m.movement_date > c0.count_date && m.movement_date <= c1.count_date).reduce((a, m) => a + Number(m.quantity), 0);
-    const r = { p, s, e, inc, cons: null, avg: null, status: 'ok' };
-    if (s == null || e == null) r.status = 'incomplete'; else { r.cons = s + inc - e; if (r.cons < 0) { r.status = 'check'; r.cons = null; } else r.avg = r.cons / out.days; }
-    return r;
+    const s = q(first, p), e = q(last, p); if (!p.active && s == null && e == null) return null;
+    let cons = 0, days = 0, valid = 0, warn = false;
+    for (const i of idx) { const a = q(ap[i - 1], p), b = q(ap[i], p); if (a == null || b == null) continue; if (b > a) { warn = true; continue; } cons += a - b; days += dd(ap[i - 1].count_date, ap[i].count_date); valid++; }
+    return { p, s, e, cons: valid ? cons : null, avg: days ? cons / days : null, warn, status: valid ? (warn ? 'check' : 'ok') : (warn ? 'check' : 'incomplete') };
   }).filter(Boolean);
   return out;
 }
