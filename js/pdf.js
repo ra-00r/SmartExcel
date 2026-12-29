@@ -52,7 +52,7 @@ export async function inventoryPdf({ logo, date, rows }) {
   const R = []; for (const p of rows) { const low = p.qty != null && p.qty <= p.min; R.push([p.code, await cellImg(p), p.name, p.qty == null ? { t: 'لم تُدخل', color: [120, 90, 100] } : { t: p.qty, bold: true, color: low ? [198, 40, 40] : [30, 15, 20], sub: low ? 'Low stock' : '' }]); }
   table(d, C, R, 98, 24, 62); pageNumbers(d); return d;
 }
-// rows: [{code,name,image,s,inc,e,cons,avg,status}]
+// rows: [{code,name,image,s,e,cons,avg,warn}]  (consumption = previous count - current count)
 export async function consumptionPdf({ logo, kind, from, to, issued, rows, lowCount }) {
   const d = await newDoc(); await head(d, logo, 'تقرير استهلاك المنتجات');
   d.setFontSize(10.5); d.setTextColor(40, 20, 30);
@@ -60,8 +60,34 @@ export async function consumptionPdf({ logo, kind, from, to, issued, rows, lowCo
   const ok = rows.filter(r => r.cons != null), sorted = [...ok].sort((a, b) => b.cons - a.cons), nm = a => a.map(r => `${r.name} (${r.cons})`).join('، ') || '—';
   const L = [`إجمالي عدد المنتجات: ${rows.length}`, `المنتجات منخفضة المخزون: ${lowCount}`, `إجمالي الاستهلاك خلال الفترة: ${ok.reduce((a, r) => a + r.cons, 0)}`, `الأعلى استهلاكاً: ${nm(sorted.slice(0, 3))}`, `الأقل استهلاكاً: ${nm(sorted.slice(-3).reverse())}`];
   let y = 108; L.forEach(t => { d.splitTextToSize(t, 168).slice(0, 2).forEach(l => { T(d, l, 190, y, { align: 'right' }); y += 5.5; }); });
-  if (rows.some(r => r.cons == null)) { d.setFontSize(9); d.setTextColor(120, 40, 50); T(d, 'علامة (—) تعني أن بيانات المنتج غير مكتملة لحساب الاستهلاك.', 190, y, { align: 'right' }); y += 5; }
-  const C = cols([{ w: 18, label: '.No' }, { w: 20, label: 'الصورة' }, { w: 42, label: 'اسم المنتج' }, { w: 17, label: 'البداية' }, { w: 15, label: 'الوارد' }, { w: 17, label: 'النهاية' }, { w: 19, label: 'الاستهلاك' }, { w: 22, label: 'المتوسط اليومي' }]);
-  const f = v => v == null ? '—' : String(v), R = []; for (const r of rows) R.push([r.code, await cellImg(r), r.name, f(r.s), f(r.inc), f(r.e), { t: f(r.cons), bold: true }, f(r.avg == null ? null : r.avg.toFixed(1))]);
+  d.setFontSize(9); d.setTextColor(120, 40, 50);
+  if (rows.some(r => r.cons == null)) { T(d, 'علامة (—): بيانات المنتج غير كافية لحساب الاستهلاك.', 190, y, { align: 'right' }); y += 5; }
+  if (rows.some(r => r.warn)) { T(d, '* توجد زيادة في كمية الجرد تحتاج مراجعة، ولم تُحتسب ضمن الاستهلاك.', 190, y, { align: 'right' }); y += 5; }
+  const C = cols([{ w: 18, label: '.No' }, { w: 20, label: 'الصورة' }, { w: 50, label: 'اسم المنتج' }, { w: 18, label: 'بداية الفترة' }, { w: 18, label: 'نهاية الفترة' }, { w: 22, label: 'الاستهلاك' }, { w: 24, label: 'المتوسط اليومي' }]);
+  const f = v => v == null ? '—' : String(v), R = []; for (const r of rows) R.push([r.code, await cellImg(r), r.name, f(r.s), f(r.e), { t: r.cons == null ? (r.warn ? 'مراجعة *' : '—') : r.cons + (r.warn ? ' *' : ''), bold: true, color: r.warn ? [180, 90, 10] : [30, 15, 20] }, f(r.avg == null ? null : r.avg.toFixed(1))]);
   table(d, C, R, y + 3, 20, 62); pageNumbers(d); return d;
+}
+// Generic list report (attendance). defs: column defs [{w,label}] summing to 170; rows: arrays of cells (string or {t,bold,color}).
+export async function listPdf({ logo, title, sub, lines, defs, rows, rh = 12 }) {
+  const d = await newDoc(); await head(d, logo, title); d.setFontSize(11); d.setTextColor(40, 20, 30);
+  let y = 90; for (const t of [sub, ...lines]) { d.splitTextToSize(t, 168).slice(0, 2).forEach(l => { T(d, l, 190, y, { align: 'right' }); y += 6; }); }
+  table(d, cols(defs), rows, y + 2, rh, 62); pageNumbers(d); return d;
+}
+
+// tasks: [{title, desc, images:[dataUrl]}]
+export async function workPdf({ logo, title, date, tasks, notes }) {
+  const d = await newDoc(); await head(d, logo, 'تقرير العمل');
+  d.setFontSize(12); d.setTextColor(40, 20, 30); T(d, `العنوان: ${title}`, 190, 90, { align: 'right' }); T(d, `التاريخ: ${date}`, 190, 97, { align: 'right' });
+  let y = 108; const room = h => { if (y + h > 262) { d.addPage(); bg(d); y = 62; } };
+  const para = (t, size, bold, color) => { d.setFontSize(size); d.setFont('Amiri', bold ? 'bold' : 'normal'); d.setTextColor(...color); d.splitTextToSize(String(t), 168).forEach(l => { room(size * .5); T(d, l, 190, y, { align: 'right' }); y += size * .5; }); d.setFont('Amiri', 'normal'); };
+  for (let i = 0; i < tasks.length; i++) {
+    const t = tasks[i]; y += 3; room(20); para(`${i + 1}. ${t.title}`, 13, true, [91, 26, 42]); if (t.desc) para(t.desc, 11, false, [40, 20, 30]); y += 2;
+    const ims = []; for (const u of t.images) { const m = await dims(u); if (m) ims.push({ u, ...m }); }
+    for (let k = 0; k < ims.length; k += 2) {
+      const pair = ims.slice(k, k + 2).map(im => { const s = Math.min(82 / im.w, 62 / im.h); return { ...im, w: im.w * s, h: im.h * s }; }), rh = Math.max(...pair.map(p => p.h)); room(rh + 4);
+      pair.forEach((p, j) => { const x = j === 0 ? 190 - 82 + (82 - p.w) / 2 : 20 + (82 - p.w) / 2; d.addImage(p.u, p.u.startsWith('data:image/png') ? 'PNG' : 'JPEG', x, y + (rh - p.h) / 2, p.w, p.h); }); y += rh + 4;
+    }
+  }
+  if (notes) { y += 4; room(20); para('ملاحظات إضافية', 13, true, [91, 26, 42]); para(notes, 11, false, [40, 20, 30]); }
+  pageNumbers(d); return d;
 }
