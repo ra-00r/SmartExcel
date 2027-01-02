@@ -13,13 +13,18 @@ export function found(p, text) {
   const code = norm(p.code).match(/[a-z0-9]+/g) || [];
   if (code.join('').length >= 4 && new RegExp(`(?<![a-z0-9])${code.join('[\\s\\-_./]*')}(?![a-z0-9])`).test(text)) return true;
   const w = words(p.name), letters = w.filter(t => /\p{L}/u.test(t));
-  return (letters.length >= 2 || (letters.length === 1 && letters[0].length >= 4)) && w.every(t => inText(text, t));
+  return (letters.length >= 2 || (letters.length === 1 && letters[0].length >= 4)) && together(text, w, norm(p.name).length + 30);
 }
-export const orderNo = text => { const m = norm(text).match(/#\s*(\d{4,})/); return m ? m[1] : null; };
+// All words must sit close together (one product line), not scattered across different products.
+function together(text, w, span) {
+  for (let i = 0; i < text.length; i += 10) { const part = ' ' + text.slice(i, i + span + 10) + ' '; if (w.every(t => inText(part, t))) return true; }
+  return false;
+}
+export const orderNo = text => { const m = norm(text).match(/#\s*(\d{4,})|(\d{4,})\s*#/); return m ? m[1] || m[2] : null; };
 // items: [{str, y, h}] from pdf.js (y = baseline from page bottom). Returns what the analysis needs per page.
 export function pageInfo(items, pageH) {
   const text = norm(items.map(i => i.str).join(' ')), foot = items.find(i => has(norm(i.str), 'التواصل')), ys = items.filter(i => i.str.trim()).map(i => i.y);
-  return { text, height: pageH, bottom: ys.length ? Math.max(0, Math.min(...ys) - 8) : pageH, footer: foot ? foot.y + (foot.h || 10) + 4 : null, content: has(text, 'sku') || has(text, 'مجموع') || has(text, 'اجمالي') };
+  return { text, height: pageH, bottom: ys.length ? Math.max(0, Math.min(...ys) - 8) : pageH, footer: foot ? foot.y + (foot.h || 10) + 4 : null, content: has(text, 'sku') || has(text, 'مجموع') || has(text, 'اجمالي') || has(text, 'ر.س') };
 }
 // pages: pageInfo[]; sold: [{name, code}]. Every invoice becomes: its original first page, or ONE merged page when a later page holds products/totals.
 export function analyzeInvoices(pages, sold, opts = {}) {
