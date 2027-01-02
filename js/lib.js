@@ -16,7 +16,7 @@ export const today = () => new Date(Date.now() - new Date().getTimezoneOffset() 
 export const zoom = src => { const o = document.createElement('div'); o.className = 'zoom'; o.innerHTML = `<img src="${src}">`; o.onclick = () => o.remove(); document.body.append(o); };
 // Resizes an image keeping its proportions (no crop). PNG stays PNG (keeps transparency).
 export function compressImage(blob, max = 700) { return new Promise((res, rej) => { const u = URL.createObjectURL(blob), i = new Image(); i.onload = () => { const k = Math.min(1, max / Math.max(i.width, i.height)), c = document.createElement('canvas'); c.width = Math.round(i.width * k); c.height = Math.round(i.height * k); c.getContext('2d').drawImage(i, 0, 0, c.width, c.height); URL.revokeObjectURL(u); res(blob.type === 'image/png' ? c.toDataURL('image/png') : c.toDataURL('image/jpeg', .9)); }; i.onerror = () => rej(new Error('صورة غير صالحة')); i.src = u; }); }
-const NAV = [['dashboard', 'الرئيسية', 'home'], ['excel-processing', 'معالجة Excel', 'file-spreadsheet'], ['inventory', 'جرد المخزون', 'clipboard-list'], ['products', 'إدارة المنتجات', 'package'], ['notes', 'الملاحظات والتذكيرات', 'bell'], ['work', 'تقارير العمل', 'file-text'], ['attendance', 'الحضور والانصراف', 'users'], ['reports', 'التقارير', 'bar-chart-3'], ['settings', 'الإعدادات', 'settings']];
+const NAV = [['dashboard', 'الرئيسية', 'home'], ['excel-processing', 'معالجة Excel', 'file-spreadsheet'], ['invoices', 'معالجة الفواتير', 'file-check'], ['inventory', 'جرد المخزون', 'clipboard-list'], ['products', 'إدارة المنتجات', 'package'], ['notes', 'الملاحظات والتذكيرات', 'bell'], ['work', 'تقارير العمل', 'file-text'], ['attendance', 'الحضور والانصراف', 'users'], ['reports', 'التقارير', 'bar-chart-3'], ['settings', 'الإعدادات', 'settings']];
 export async function boot(page, title, body) {
   const { data: { session } } = await sb.auth.getSession();
   if (!session) { location.href = 'login.html'; throw new Error('no session'); }
@@ -63,11 +63,12 @@ export async function readFile(file) {
   return isCsv ? XLSX.read(await file.text(), { type: 'string', raw: true }) : XLSX.read(await file.arrayBuffer(), { type: 'array' });
 }
 export const sheetRows = (wb, name) => XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, raw: false, defval: '' }); // raw:false = formatted text
+const latin = s => s.replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d)); // Arabic/Persian digits -> English
 export function extract(aoa, map) {
   const rows = [];
   for (const r of aoa.slice(1)) {
     if (r.every(c => String(c).trim() === '')) continue; // ignore empty rows
-    rows.push({ name: String(r[map.name] ?? '').trim(), order: String(r[map.order] ?? '').trim(), company: '' });
+    rows.push({ name: String(r[map.name] ?? '').trim(), order: latin(String(r[map.order] ?? '').trim()), company: '' });
   }
   return validate(rows);
 }
