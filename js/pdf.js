@@ -2,19 +2,20 @@
 const JS = 'https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js', FONTS = 'https://cdn.jsdelivr.net/gh/google/fonts@main/ofl/amiri/';
 const load = src => new Promise((ok, no) => { if (window.jspdf) return ok(); const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error('تعذر تحميل مكتبة PDF')); document.head.append(s); });
 const fontCache = {}, rawCache = {}, faces = {};
-async function b64(url) { if (fontCache[url]) return fontCache[url]; const r = await fetch(url); if (!r.ok) throw new Error('تعذر تحميل الخط العربي'); const b = new Uint8Array(await r.arrayBuffer()); rawCache[url] = b.buffer; let s = ''; for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode.apply(null, b.subarray(i, i + 32768)); return fontCache[url] = btoa(s); }
+async function b64(url) { if (fontCache[url]) return fontCache[url]; const r = await fetch(url, { signal: AbortSignal.timeout(15000) }); if (!r.ok) throw new Error('تعذر تحميل الخط العربي'); const b = new Uint8Array(await r.arrayBuffer()); rawCache[url] = b.buffer; let s = ''; for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode.apply(null, b.subarray(i, i + 32768)); return fontCache[url] = btoa(s); }
 // Browser-side measuring (canvas) so Arabic words and numbers can be laid out right-to-left correctly.
 async function regFace(url, weight) { try { const f = new FontFace('JBPDF', rawCache[url], { weight }); await f.load(); document.fonts.add(f); faces[weight] = 1; } catch { } }
 let cv; const mmw = (d, s) => { const w = d.getFont().fontStyle === 'bold' ? '700' : '400'; if (!faces[w]) return d.getTextWidth(s); cv = cv || document.createElement('canvas').getContext('2d'); cv.font = `${w} 100px JBPDF`; return cv.measureText(s).width / 100 * d.getFontSize() * 25.4 / 72; };
-const SETS = [['https://cdn.jsdelivr.net/gh/google/fonts@main/ofl/tajawal/', 'Tajawal-Medium.ttf', 'Tajawal-Bold.ttf'], ['https://cdn.jsdelivr.net/gh/google/fonts@main/ofl/amiri/', 'Amiri-Regular.ttf', 'Amiri-Bold.ttf']];
+const SETS = ['https://raw.githubusercontent.com/google/fonts/main/ofl/', 'https://cdn.jsdelivr.net/gh/google/fonts@main/ofl/'].flatMap(h => [[h + 'tajawal/', 'Tajawal-Medium.ttf', 'Tajawal-Bold.ttf'], [h + 'amiri/', 'Amiri-Regular.ttf', 'Amiri-Bold.ttf']]);
 function covers(d) { try { const cm = d.internal.getFont().metadata.cmap.unicode.codeMap; return !!(cm[0xFE8D] && cm[0xFEDF] && cm[0xFEE0]); } catch { return true; } } // font must contain Arabic presentation forms
 export const dims = u => new Promise(r => { if (!u) return r(null); const i = new Image(); i.onload = () => r({ w: i.width, h: i.height }); i.onerror = () => r(null); i.src = u; });
 async function newDoc() {
-  await load(JS); const d = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' });
+  await load(JS); const d = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' }); let ready = false;
   for (const [base, reg, bold] of SETS) {
     try { const u = [base + reg, base + bold], f = await Promise.all(u.map(b64)); d.addFileToVFS(reg, f[0]); d.addFont(reg, 'AR', 'normal'); d.addFileToVFS(bold, f[1]); d.addFont(bold, 'AR', 'bold'); d.setFont('AR', 'normal'); if (!covers(d)) continue;
-      await regFace(u[0], '400'); await regFace(u[1], '700'); break; } catch (e) { console.warn(e); }
+      await regFace(u[0], '400'); await regFace(u[1], '700'); ready = true; break; } catch (e) { console.warn(e); }
   }
+  if (!ready) throw new Error('تعذر تحميل الخط العربي، تأكدي من الاتصال');
   d.setFont('AR', 'normal'); bg(d); return d;
 }
 const AR = /[\u0600-\u06FF]/;
