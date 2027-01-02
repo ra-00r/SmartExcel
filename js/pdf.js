@@ -18,7 +18,7 @@ async function newDoc() {
   d.setFont('AR', 'normal'); bg(d); return d;
 }
 const AR = /[\u0600-\u06FF]/;
-const fs = (d, s) => fs(d,s * 1.15);
+const fs = (d, s) => d.setFontSize(s * 1.15);
 const ARR = /[\u0600-\u06FF\u0750-\u077F]/, RUN = /[\u0600-\u06FF\u0750-\u077F]+|[^\u0600-\u06FF\u0750-\u077F\s]+|\s+/g, MIR = { '(': ')', ')': '(', '[': ']', ']': '[', '<': '>', '>': '<' };
 // Arabic only: normal path. Arabic mixed with numbers/Latin: every run is laid out right-to-left in logical order (numbers stay English, in the right place).
 function T(d, t, x, y, o = {}) {
