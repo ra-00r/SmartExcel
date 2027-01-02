@@ -1,5 +1,6 @@
 // One function per page. app.html calls the one named in the URL hash (#dashboard, #inventory ...).
 import { sb, boot, $, esc, tbl, toast, readFile, sheetRows, extract, detect, summary, saveHistory, exportXlsx, exportCsv, addNote, updNote, delNote, CATS, today, compressImage, calcConsumption } from './lib.js';
+import { analyzeInvoices, readPages, buildPdf } from './invoices.js';
 import { inventoryPdf, consumptionPdf, listPdf, workPdf } from './pdf.js';
 export const pages = {};
 const D = s => s ? new Date(s).toLocaleString('ar-EG') : '';
@@ -58,6 +59,27 @@ pages['excel-processing'] = async () => {
   }
   $('#fi').onchange = e => e.target.files[0] && load(e.target.files[0]); $('#dz').ondragover = e => e.preventDefault(); $('#dz').ondrop = e => { e.preventDefault(); load(e.dataTransfer.files[0]); };
   $('#qb').onclick = async () => { const t = $('#qn').value.trim(); if (!t) return; const r = await addNote({ title: t, category: 'العمل' }); r.error ? toast('تعذر الحفظ', false) : (toast('تم حفظ الملاحظة'), $('#qn').value = ''); };
+};
+
+pages.invoices = async () => {
+  await boot('invoices', 'معالجة الفواتير', `<div class=card><h3>1) المنتجات المخلصة</h3><input id=sq placeholder="بحث في المنتجات"><div id=sl class=chk></div><textarea id=sx placeholder="أسماء أخرى مخلصة بدون رقم (اسم في كل سطر)"></textarea></div>
+  <div class=card><h3>2) ملف الفواتير (PDF)</h3><div class=row><input type=file id=pf accept=".pdf,application/pdf"><button id=go>معالجة</button></div><div class=row><label><input type=checkbox id=mg checked> دمج الفاتورة التي منتجاتها أو إجماليها في صفحتين داخل صفحة واحدة (تصغير تلقائي)</label></div></div><div id=rs></div>`);
+  const prods = (await sb.from('se_products').select('id,name,code,active').eq('active', true).order('created_at')).data || []; let sel = new Set(JSON.parse(localStorage.getItem('soldout') || '[]')), R = null, buf = null;
+  const drawL = () => { const q = $('#sq').value.trim().toLowerCase(); $('#sl').innerHTML = prods.filter(p => !q || p.name.toLowerCase().includes(q) || p.code.toLowerCase().includes(q)).map(p => `<label class=ck><input type=checkbox data-i=${p.id} ${sel.has(p.id) ? 'checked' : ''}> ${esc(p.name)} <small>${esc(p.code)}</small></label>`).join('') || 'لا توجد منتجات.';
+    document.querySelectorAll('[data-i]').forEach(c => c.onchange = () => { c.checked ? sel.add(c.dataset.i) : sel.delete(c.dataset.i); localStorage.setItem('soldout', JSON.stringify([...sel])); }); };
+  $('#sq').oninput = drawL; drawL();
+  $('#go').onclick = async () => {
+    const f = $('#pf').files[0]; if (!f) return toast('اختر ملف الفواتير', false);
+    try { $('#rs').innerHTML = '<p>جارٍ قراءة الفواتير...</p>'; buf = await f.arrayBuffer(); const pgs = await readPages(buf);
+      if (pgs.every(p => p.text.length < 5)) { $('#rs').innerHTML = '<p class=err>الملف لا يحتوي نصاً قابلاً للقراءة (ربما صورة).</p>'; return; }
+      const sold = [...prods.filter(p => sel.has(p.id)).map(p => ({ name: p.name, code: p.code })), ...$('#sx').value.split('\n').map(s => s.trim()).filter(Boolean).map(n => ({ name: n, code: '' }))];
+      R = analyzeInvoices(pgs, sold, { merge: $('#mg').checked }); R.total = pgs.length; show(); } catch (e) { $('#rs').innerHTML = `<p class=err>${esc(e.message)}</p>`; fail(e, 'فشلت المعالجة'); } };
+  function show() { const I = R.invoices, sd = I.filter(i => i.status === 'soldout').length, mg = I.filter(i => i.merge), drop = I.reduce((a, i) => a + i.dropped.length, 0), c = (a, b) => `<div class=card><small>${a}</small><b>${b}</b></div>`, small = mg.filter(i => i.scale < .7);
+    $('#rs').innerHTML = `<div class=cards>${c('عدد الفواتير', I.length)}${c('فيها مخلص', sd)}${c('متوفرة', I.length - sd)}${c('صفحات زائدة محذوفة', drop)}${c('فواتير دُمجت في صفحة', mg.length)}</div>
+    <div class=card><div class=row><button id=e1 ${sd ? '' : 'disabled'}>تصدير PDF المخلص (${sd})</button><button id=e2 class=sec ${I.length - sd ? '' : 'disabled'}>تصدير PDF المتوفر (${I.length - sd})</button></div>
+    ${small.length ? `<div class=warnb>فواتير طويلة صُغّرت كثيراً (أقل من 70%)، راجعها قبل الطباعة: ${small.map(i => '#' + (i.order || '—')).join('، ')}</div>` : ''}
+    ${tbl(['رقم الفاتورة', 'الحالة', 'المنتجات المخلصة', 'ملاحظة'], I.map(i => ['#' + esc(i.order || '—'), i.status === 'soldout' ? '<span class=bad>فيه مخلص</span>' : '<span class="pill done">متوفر</span>', esc(i.hits.join('، ')) || '—', i.merge ? `دُمجت في صفحة (${Math.round(i.scale * 100)}%)` : i.dropped.length ? 'حُذفت صفحة زائدة' : '']))}</div>`;
+    const dl = (st, n) => async () => { try { await buildPdf(buf, I.filter(i => i.status === st), `${n}-${today()}.pdf`); toast('تم التصدير ✔'); } catch (e) { fail(e, 'فشل التصدير'); } }; $('#e1').onclick = dl('soldout', 'فواتير-المخلص'); $('#e2').onclick = dl('available', 'فواتير-المتوفر'); }
 };
 
 pages.products = async () => {
