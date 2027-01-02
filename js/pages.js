@@ -1,6 +1,6 @@
 // One function per page. app.html calls the one named in the URL hash (#dashboard, #inventory ...).
 import { sb, boot, $, esc, tbl, toast, readFile, sheetRows, extract, detect, summary, saveHistory, exportXlsx, exportCsv, addNote, updNote, delNote, CATS, today, compressImage, calcConsumption } from './lib.js';
-import { analyzeInvoices, readPages, buildPdf } from './invoices.js?v=3';
+import { analyzeInvoices, readPages, buildPdf } from './invoices.js?v=4';
 import { inventoryPdf, consumptionPdf, listPdf, workPdf } from './pdf.js?v=2';
 export const pages = {};
 const D = s => s ? new Date(s).toLocaleString('ar-EG') : '';
